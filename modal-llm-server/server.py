@@ -1,14 +1,18 @@
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
-from modal import App, web_endpoint, Secret, Image
+from modal import App, fastapi_endpoint, Secret, Image
 from json import JSONDecodeError
 import os
 
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 from prompt import claim_extraction_prompt, claim_validation_prompt
 
-image = Image.debian_slim().pip_install_from_requirements("requirements.txt")
+image = (
+    Image.debian_slim()
+    .pip_install_from_requirements("requirements.txt")
+    .add_local_python_source("prompt")
+)
 
 # Modal App
 app = App(
@@ -19,10 +23,8 @@ app = App(
 
 # Route to handle requests from the browser extension
 @app.function(secrets=[Secret.from_name("claim-validator-secrets")])
-@web_endpoint(method="POST")
+@fastapi_endpoint(method="POST")
 async def claim_validation(request: Request) -> JSONResponse:
-    from openai import OpenAI
-
     # Define allowed origins
     allowed_origins = [
         f"chrome-extension://{os.environ['CHROME_DEV_EXTENSION_ID']}",
@@ -35,10 +37,12 @@ async def claim_validation(request: Request) -> JSONResponse:
     if origin not in allowed_origins:
         raise HTTPException(status_code=403, detail="Access forbidden")
 
-    # Set up with provider URL and API key. These can be swapped as needed.
-    # NOTE: We are just using the openai library, but you can use any provider's models and/or API that supports this
-    openai = OpenAI(
-        base_url="https://openrouter.ai/api/v1",  # Otherwise, you can use OpenRouter
+    # Provider-agnostic OpenAI-compatible client. Set LLM_API_URL and LLM_API_KEY in the
+    # Modal secret to point at e.g. Poe (https://api.poe.com/v1), OpenRouter
+    # (https://openrouter.ai/api/v1), or OpenAI (https://api.openai.com/v1). Model names
+    # below must match whatever the chosen provider expects.
+    openai = AsyncOpenAI(
+        base_url=os.environ["LLM_API_URL"],
         api_key=os.environ["LLM_API_KEY"],
     )
 
@@ -81,25 +85,25 @@ def filter_claims(claims_str: str) -> list[str]:
     return [line.strip() for line in claims_str.split("\n") if line.strip().startswith("Claim")]
 
 
-async def extract_claims(openai: OpenAI, text: str) -> str:
+async def extract_claims(openai: AsyncOpenAI, text: str) -> str:
     prompt = claim_extraction_prompt(text)
 
     # May need to make this async
     response = await openai.chat.completions.create(
-        messages=[{"role": "system", "content": prompt}],
-        model="meta-llama/llama-3-8b-instruct:nitro",
+        messages=[{"role": "user", "content": prompt}],
+        model="Gemma-4-26B-A4B",
     )
 
     return response.choices[0].message.content
 
 
-async def validate_claims(openai: OpenAI, claims: list[str], source: str) -> str:
+async def validate_claims(openai: AsyncOpenAI, claims: list[str], source: str) -> str:
     prompt = claim_validation_prompt(claims, source)
 
     # May need to make this async
     response = await openai.chat.completions.create(
-        messages=[{"role": "system", "content": prompt}],
-        model="mistralai/mixtral-8x7b-instruct:nitro",
+        messages=[{"role": "user", "content": prompt}],
+        model="Gemma-4-26B-A4B",
     )
 
     return response.choices[0].message.content
