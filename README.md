@@ -33,7 +33,7 @@ The reviewal process takes a few business days because this extension requires p
 
 ## Requirements to Build
 1. npm: https://www.npmjs.com/
-2. OpenRouter Account: https://openrouter.ai/  (market-efficient pricing for API access to various LLMs)  
+2. An account with any OpenAI-compatible LLM provider — e.g. [Poe](https://poe.com/api_key) (what the current deployment uses), [OpenRouter](https://openrouter.ai/), or OpenAI itself
 3. Modal Account: https://modal.com/  (currently free $30 per month credit)
 
 ## Steps to Build
@@ -41,7 +41,12 @@ The reviewal process takes a few business days because this extension requires p
 2. Run `npm install` to install all the dependencies
 3. Optionally edit any files in the `src` and `modal-llm-server` folders
 4. Within `modal-llm-server`, run `modal deploy server.py` to deploy the Modal app
-5. In Modal, create a new set of secrets called "claim-validator-secrets" and set CHROME_DEV_EXTENSION_ID, CHROME_PROD_EXTENSION_ID, and LLM_API_KEY. The latter is your OpenRouter API key. Adjust these values as needed when you later deploy the chrome extension.
+5. In Modal, create a secret called `claim-validator-secrets` with the following keys:
+   - `LLM_API_URL` — your provider's OpenAI-compatible base URL (e.g. `https://api.poe.com/v1`, `https://openrouter.ai/api/v1`)
+   - `LLM_API_KEY` — your provider API key
+   - `CHROME_DEV_EXTENSION_ID` — the ID shown under your locally-loaded unpacked extension at `chrome://extensions/`
+   - `CHROME_PROD_EXTENSION_ID` — the ID from your Chrome Web Store listing
+   The model names used in `modal-llm-server/server.py` must be valid names for whichever provider you point at. The current defaults (`Gemma-4-26B-A4B`) are Poe bot names.
 6. Rename `.env.example` to `.env` and fill in the URL for your modal app for LLM_CLAIM_VALIDATION_SERVER_URL
 7. Run `npm run build` to use webpack to pack files with Webpack
 
